@@ -333,7 +333,10 @@ function CurrentTimestamp : int64;
 var
   tv: timeval;
 begin
-  assert( gettimeofday(tv,nil) = 0);
+  { not inside assert(): with assertions off the call was removed and tv
+    stayed uninitialised }
+  if gettimeofday(tv,nil) <> 0 then
+    RaiseLastOSError;
   result := int64(tv.tv_sec)*1000+(tv.tv_usec div 1000);
 end;
 {$ENDIF}

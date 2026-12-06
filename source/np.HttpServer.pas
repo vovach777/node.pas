@@ -119,13 +119,17 @@ begin
   if isSec then
   begin
     Fctx := SSL_CTX_new( tls_server_method());
+    { Real checks, not assert: with assertions off the calls inside assert()
+      were removed and the server started without certificate/key. }
+    if not assigned( Fctx ) then
+      raise Exception.Create('THttpServer: SSL_CTX_new failed');
     SSL_CTX_set_verify(FCTX, SSL_VERIFY_NONE, nil);
-    assert(assigned( Fctx ) );
-
-
-    assert( SSL_CTX_use_certificate_file(Fctx, @certFn[1], X509_FILETYPE_PEM) = 1);
-    assert( SSL_CTX_use_PrivateKey_file(FCtx,  @keyFn[1],  X509_FILETYPE_PEM) = 1);
-    assert(SSL_CTX_check_private_key(Fctx) = 1);
+    if SSL_CTX_use_certificate_file(Fctx, PAnsiChar(certFn), X509_FILETYPE_PEM) <> 1 then
+      raise Exception.Create('THttpServer: cannot load certificate ' + String(certFn));
+    if SSL_CTX_use_PrivateKey_file(FCtx, PAnsiChar(keyFn), X509_FILETYPE_PEM) <> 1 then
+      raise Exception.Create('THttpServer: cannot load private key ' + String(keyFn));
+    if SSL_CTX_check_private_key(Fctx) <> 1 then
+      raise Exception.Create('THttpServer: private key does not match certificate');
   end;
   bind(addr,port);
   set_simultaneous_accepts(true);
