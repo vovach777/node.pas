@@ -1,4 +1,6 @@
 units/
 event_order1
 event_order2
+uncaught_exceptions
+cross_thread_post
 *.o

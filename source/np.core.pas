@@ -54,6 +54,20 @@ interface
        destructor Destroy;override;
     end;
 
+    { Loop-thread-only FIFO for nextTick and microtasks: a ring buffer of
+      closures, no locks and no per-item objects. Items added while the queue
+      is being drained run in the same drain (needed for microtasks). }
+    TLoopQueue = class
+    strict private
+       buf : array of TProc;
+       head, count : integer;
+    public
+       procedure add(const p: TProc);
+       function emit : Boolean;
+       function isEmpty: Boolean; inline;
+       destructor Destroy;override;
+    end;
+
     INPHandle = interface
     ['{DF9B5DC7-B447-45A5-9A36-C69C49214C08}']
        procedure ref;
@@ -345,8 +359,8 @@ interface
     Fuvloop: puv_loop_t;
     embededTasks: INPAsync;
     checkQueue: TProcQueue;
-    nextTickQueue: TProcQueue;
-    microtaskQueue: TProcQueue;
+    nextTickQueue: TLoopQueue;
+    microtaskQueue: TLoopQueue;
     taskCount: integer;
     isTerminated: Boolean;
     loopThread: uv_thread_t;
@@ -358,7 +372,7 @@ interface
     procedure newThread(p: TProc; onJoin: TProc = nil);
     function setImmediate(p: Tproc): IQueueItem;
     function NextTick(p: Tproc): IQueueItem;
-    function queueMicrotask(p: Tproc): IQueueItem;
+    procedure queueMicrotask(p: Tproc);
     procedure drainTicks;
     procedure afterConstruction; override;
     function uvloop: puv_loop_t;
@@ -505,8 +519,13 @@ interface
   procedure thread_join(tid: uv_thread_t);
 
   function NextTick(p: TProc) : IQueueItem;
-  function queueMicrotask(p: TProc) : IQueueItem;
+  procedure queueMicrotask(p: TProc);
   function setImmediate(p: Tproc): IQueueItem;
+
+  { Called for an exception that escapes a nextTick / microtask / setImmediate
+    callback (Node: 'uncaughtException'). Default (nil): message to stderr. }
+  var uncaughtExceptionHandler : TProc<Exception>;
+  procedure ReportUncaughtException(E: Exception);
 
   procedure LoopHere;
   function loop: TLoop;
@@ -691,13 +710,77 @@ begin
   try
     tmp.Item.invoke;
   except
-//TODO: unhandled exception
-//        on E:Exception do
-//          application.log_warn('Unhandled exception: '+E.Message);
+    on E:Exception do
+      ReportUncaughtException(E);
   end;
   tmp.Item := nil;
   Dispose(tmp);
   exit(not IsEmpty);
+end;
+
+{ TLoopQueue }
+
+procedure TLoopQueue.add(const p: TProc);
+var
+  i, n : integer;
+  nb : array of TProc;
+begin
+  if not assigned(p) then
+    exit;
+  n := Length(buf);
+  if count = n then
+  begin
+    if n = 0 then n := 64 else n := n * 2;
+    SetLength(nb, n);
+    for i := 0 to count - 1 do
+      nb[i] := buf[(head + i) mod Length(buf)];
+    buf := nb;
+    head := 0;
+  end;
+  buf[(head + count) mod Length(buf)] := p;
+  inc(count);
+end;
+
+function TLoopQueue.emit: Boolean;
+var
+  p : TProc;
+begin
+  if count = 0 then
+    exit(false);
+  p := buf[head];
+  buf[head] := nil;
+  head := (head + 1) mod Length(buf);
+  dec(count);
+  try
+    p();
+  except
+    on E:Exception do
+      ReportUncaughtException(E);
+  end;
+  p := nil;
+  result := count > 0;
+end;
+
+function TLoopQueue.isEmpty: Boolean;
+begin
+  result := count = 0;
+end;
+
+destructor TLoopQueue.Destroy;
+begin
+  buf := nil;
+  inherited;
+end;
+
+procedure ReportUncaughtException(E: Exception);
+begin
+  if assigned(uncaughtExceptionHandler) then
+    uncaughtExceptionHandler(E)
+  else
+  begin
+    WriteLn(ErrOutput, 'Uncaught exception: ', E.ClassName, ': ', E.Message);
+    Flush(ErrOutput);
+  end;
 end;
 
 function TProcQueue.isEmpty: Boolean;
@@ -753,8 +836,8 @@ begin
   np_ok( uv_loop_init(Fuvloop) );
   assert( assigned(Fuvloop));
   checkQueue := TProcQueue.Create;
-  nextTickQueue := TProcQueue.Create;
-  microtaskQueue := TProcQueue.Create;
+  nextTickQueue := TLoopQueue.Create;
+  microtaskQueue := TLoopQueue.Create;
   embededTasks := SetAsync(nil);
   embededTasks.unref;
   embededTasks.setOnClose(
@@ -821,19 +904,29 @@ begin
 end;
 
 function TLoop.NextTick(p: Tproc): IQueueItem;
+var
+  item : IQueueItem;
 begin
   result := nil;
-  if assigned(nextTickQueue) and (assigned(p)) then
-  begin
-    result := nextTickQueue.add(p);
-  end;
+  if not (assigned(nextTickQueue) and assigned(p)) then
+    exit;
+  { the tick queue is not thread-safe: from another thread fall back to the
+    locked setImmediate queue (it also wakes the loop) }
+  if uv_thread_self <> loopThread then
+    exit(setImmediate(p));
+  item := TQueueItem.Create(p);   { keeps the old API: the result can Cancel }
+  nextTickQueue.add(procedure begin item.Invoke; item := nil; end);
+  result := item;
 end;
 
-function TLoop.queueMicrotask(p: Tproc): IQueueItem;
+procedure TLoop.queueMicrotask(p: Tproc);
 begin
-  result := nil;
-  if assigned(microtaskQueue) and (assigned(p)) then
-    result := microtaskQueue.add(p);
+  if not (assigned(microtaskQueue) and assigned(p)) then
+    exit;
+  if uv_thread_self <> loopThread then
+    setImmediate(p)
+  else
+    microtaskQueue.add(p);
 end;
 
 { Node.js order: all nextTick callbacks first, then all microtasks (promise
@@ -1877,9 +1970,9 @@ end;
   begin
     result := loop.NextTick(p);
   end;
-  function queueMicrotask(p: TProc) : IQueueItem;
+  procedure queueMicrotask(p: TProc);
   begin
-    result := loop.queueMicrotask(p);
+    loop.queueMicrotask(p);
   end;
   function setImmediate(p: Tproc): IQueueItem;
   begin

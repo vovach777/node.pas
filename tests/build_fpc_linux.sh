@@ -7,7 +7,7 @@ FPC=${FPC:-fpc}
 NPLIB=${NPLIB:-/usr/local/lib}
 cd "$(dirname "$0")"
 mkdir -p units
-for t in event_order1 event_order2; do
+for t in event_order1 event_order2 uncaught_exceptions cross_thread_post; do
   $FPC -n -O2 -Mdelphiunicode -dLINUX64 -Fu../source -Fi../source -FUunits -Fl"$NPLIB" \
        -k-luv -k-lssl -k-lcrypto -k-rpath="$NPLIB" $t.dpr
 done
