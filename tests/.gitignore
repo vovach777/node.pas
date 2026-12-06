@@ -7,6 +7,7 @@ test_events
 test_value
 test_fs
 test_tcp
+test_callbacks
 event_order1
 event_order2
 uncaught_exceptions

@@ -58,8 +58,8 @@ begin
       k: integer;
     begin
       called('client connected');
-      { read_start needs a connected socket (uv_read_start -> ENOTCONN),
-        so subscribe here, like np.HttpConnect does }
+      { subscribing inside onConnect, like np.HttpConnect does;
+        subscribing before connect is covered by test_callbacks }
       conn.setOnData(
         procedure(data: PBufferRef)
         begin
