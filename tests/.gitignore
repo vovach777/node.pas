@@ -8,6 +8,7 @@ test_value
 test_fs
 test_tcp
 test_callbacks
+test_server_shutdown
 event_order1
 event_order2
 uncaught_exceptions

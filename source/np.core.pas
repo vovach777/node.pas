@@ -2077,6 +2077,7 @@ constructor TNPTCPStream.CreateClient(Server: INPTCPServer);
 begin
    inherited Create();
    np_ok( uv_accept( puv_stream_t(Server._uv_handle), puv_stream_t(FHandle) ) );
+   FConnected := true;  { accepted = connected: shutdown() must flush pending writes, not Clear }
 end;
 
 constructor TNPTCPStream.CreateConnect();
@@ -2088,6 +2089,7 @@ constructor TNPTCPStream.CreateFromIPC(PipeIPC: INPPipe);
 begin
    inherited Create();
    np_ok( uv_accept( puv_stream_t(PipeIPC._uv_handle), puv_stream_t(FHandle) ) );
+   FConnected := true;  { accepted = connected: shutdown() must flush pending writes, not Clear }
 end;
 
 constructor TNPTCPStream.CreateSocket(fd: uv_os_sock_t);
@@ -2205,6 +2207,7 @@ end;
 procedure TNPPipe.accept(server: INPPipe);
 begin
    np_ok( uv_accept( puv_stream_t(Server._uv_handle), puv_stream_t(FHandle) ) );
+   FConnected := true;  { accepted = connected: shutdown() must flush pending writes, not Clear }
 end;
 
 procedure TNPPipe.bind(const AName: UTF8String);
