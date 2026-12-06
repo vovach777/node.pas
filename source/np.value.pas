@@ -742,7 +742,7 @@ var
   value : IValue;
 begin
   if FLength <= 0 then
-    exit('');
+    exit('[]');   // was '': gave invalid JSON like {"list":}
   sb := TStringBuilder.Create;
   try
      sb.Append('[');
@@ -833,6 +833,12 @@ begin
             INC(I);
             &object := TAnyObject.Create;
             result := &object;
+            While (I<=L) and (JSON[I] <= #$20) DO INC(I);
+            if (I<=L) and (JSON[I] = '}') then
+            begin
+              INC(I);   // empty object {}
+              break;
+            end;
             repeat
               K := DecodeJSONText(JSON,I);
               While (I<=L) and (JSON[I] <> ':') DO INC(I);
@@ -848,6 +854,12 @@ begin
            INC(I);
            &array := TAnyArray.Create;
            result := &array;
+           While (I<=L) and (JSON[I] <= #$20) DO INC(I);
+           if (I<=L) and (JSON[I] = ']') then
+           begin
+             INC(I);   // empty array [] (was parsed as [""])
+             break;
+           end;
            repeat
              &array[LCount] := JSONParse( JSON,I );
              inc(LCount);
