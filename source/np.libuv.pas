@@ -24,8 +24,16 @@ uses np.common, sysUtils, Posix.Base, Posix.SysSocket, Posix.ArpaInet,
 
 const
   UV_EOF = -4095;
+  { other UV_E* codes are -errno on unix, own values on Windows (uv/errno.h) }
+{$IFDEF MSWINDOWS}
   UV_ECANCELED = -4081;
   UV_ENOBUFS = -4060;
+  UV_ENOTCONN = -4053;
+{$ELSE}
+  UV_ECANCELED = -125;   { Linux }
+  UV_ENOBUFS = -105;
+  UV_ENOTCONN = -107;
+{$ENDIF}
   UV_DEFAULT_PORT = 0;
 {$IFDEF MSWINDOWS}
   UV_DEFAULT_BACKLOG = SOMAXCONN;

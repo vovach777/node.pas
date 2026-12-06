@@ -262,6 +262,7 @@ interface
        FOnConnect : TProc;
        FConnect : Boolean;
        FConnected: Boolean;
+       FReadPending: Boolean;   { setOnData before connect: start reading on connect }
        FConnectReq: uv_connect_t;
        FConnectRef: INPStream;
        procedure _writecb(wd: PWriteData; status: integer);
@@ -1389,8 +1390,12 @@ begin
     try
        ud.FOnConnect();
     except
+      on E: Exception do
+        ReportUncaughtException(E);
     end;
     ud.FOnConnect := nil;
+    if ud.FReadPending and assigned(ud.FOnData) and not ud.is_closing then
+      ud.read_start;   { setOnData was called before the socket connected }
   end
   else
     ud.__onError(status);
@@ -1417,6 +1422,8 @@ begin
 //      ud.__onError(status);
 
   except
+    on E: Exception do
+      ReportUncaughtException(E);
   end;
   ud.FShutdownRef := nil;
 end;
@@ -1434,6 +1441,8 @@ begin
       ud.__onError(status);
     end;
   except
+    on E: Exception do
+      ReportUncaughtException(E);
   end;
 end;
 
@@ -1469,6 +1478,8 @@ begin
       try
         ud._onEnd;
       except
+        on E: Exception do
+          ReportUncaughtException(E);
       end;
       ud.Clear;
     end
@@ -1479,6 +1490,8 @@ begin
   try
     ud._OnRead(@ud.__buf[0], nread)
   except
+    on E: Exception do
+      ReportUncaughtException(E);
   end;
 end;
 
@@ -1567,6 +1580,8 @@ begin
     try
        wd.callback();
     except
+      on E: Exception do
+        ReportUncaughtException(E);
     end;
   wd.callback := nil;
   wd.streamRef := nil;
@@ -1589,22 +1604,36 @@ begin
     try
       _onError(status);
     except
+      on E: Exception do
+        ReportUncaughtException(E);
     end;
     Clear;
   end;
 end;
 
 procedure TNPStream.read_start;
+var
+  res: integer;
 begin
   if not FRead then
   begin
-    np_ok( uv_read_start(Fstream,@__alloc_cb,@__read_cb) );
+    res := uv_read_start(Fstream,@__alloc_cb,@__read_cb);
+    if (res = UV_ENOTCONN) and not FConnected then
+    begin
+      { not connected yet (Node lets you subscribe to 'data' before connect):
+        __connect_cb starts reading }
+      FReadPending := true;
+      exit;
+    end;
+    np_ok( res );
+    FReadPending := false;
     FRead := true;
   end;
 end;
 
 procedure TNPStream.read_stop;
 begin
+  FReadPending := false;
   if FRead then
   begin
     np_ok( uv_read_stop(FStream));
@@ -1778,6 +1807,8 @@ end;
     try
       ud.OnClose;
     except
+      on E: Exception do
+        ReportUncaughtException(E);
     end;
     ud.FActiveRef := nil;
   end;
@@ -1893,6 +1924,8 @@ type
       try
         ud.FCallBack();
       except
+        on E: Exception do
+          ReportUncaughtException(E);
       end;
       if assigned(tv_loop) then
         tv_loop.drainTicks;
@@ -2031,6 +2064,8 @@ begin
                    else
                      connect(resolved_address, port);
                  except
+                   on E: Exception do
+                     ReportUncaughtException(E);
                  end;
                  ref := nil;
                end);
@@ -2625,6 +2660,8 @@ begin
    try
      FOnExit(exit_status, term_signal);
    except
+     on E: Exception do
+       ReportUncaughtException(E);
    end;
    Clear;
 end;

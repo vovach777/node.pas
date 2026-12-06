@@ -96,6 +96,7 @@ implementation
         error.Init( integer(res) );
         perror := @error;
       end;
+      try  { an exception must not unwind through libuv's C frames }
       try
         case uv_fs_get_type(req) of
            UV_FS_OPEN_:
@@ -181,6 +182,10 @@ implementation
       finally
         uv_fs_req_cleanup(req);
         Dispose(cast);
+      end;
+      except
+        on E: Exception do
+          ReportUncaughtException(E);
       end;
    end;
 
