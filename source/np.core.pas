@@ -563,6 +563,8 @@ implementation
   uses np.fs;
  {$ENDIF}
 
+procedure __on_close(handle: puv_handle_t); cdecl; forward;
+
 type
   P_tty_w_req = ^TNPTTY_w_req;
 
@@ -1251,6 +1253,7 @@ constructor TNPTCPHandle.Create();
 begin
   inherited Create(UV_TCP);
   np_ok( uv_tcp_init(loop.uvloop, puv_tcp_t( FHandle )) );
+  uv_set_close_cb(FHandle, @__on_close); { unix uv__stream_init resets close_cb to NULL }
   FActiveRef := self as INPHandle;
 end;
 
@@ -2183,6 +2186,7 @@ constructor TNPPipe.Create();
 begin
   inherited Create(UV_NAMED_PIPE);
   np_ok( uv_pipe_init(Loop.uvloop,puv_pipe_t(FHandle),0) );
+  uv_set_close_cb(FHandle, @__on_close); { unix uv__stream_init resets close_cb to NULL }
   FActiveRef := self;
 end;
 
@@ -2190,6 +2194,7 @@ constructor TNPPipe.CreateIPC();
 begin
   inherited Create(UV_NAMED_PIPE);
   np_ok( uv_pipe_init(Loop.uvloop,puv_pipe_t(FHandle),1) );
+  uv_set_close_cb(FHandle, @__on_close); { unix uv__stream_init resets close_cb to NULL }
   FActiveRef := self;
 end;
 
@@ -2451,6 +2456,7 @@ begin
   inherited Create(UV_TTY);
   FTTY := puv_tty_t(FHandle);
   np_ok( uv_tty_init( loop.uvloop,FTTY, fd, 0) );
+  uv_set_close_cb(FHandle, @__on_close); { unix uv__stream_init resets close_cb to NULL }
   FActiveRef := self;
 end;
 
@@ -2466,6 +2472,7 @@ constructor TNPTTY_INPUT.Create(raw:Boolean);
 begin
   inherited Create(UV_TTY);
    np_ok( uv_tty_init( loop.uvloop,puv_tty_t(FHandle), UV_STDIN_FD, 1) );
+   uv_set_close_cb(FHandle, @__on_close); { unix uv__stream_init resets close_cb to NULL }
    if raw then
       uv_tty_set_mode(puv_tty_t(FHandle), UV_TTY_MODE_RAW);
    FActiveRef := self;

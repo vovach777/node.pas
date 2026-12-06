@@ -910,12 +910,14 @@ function uv_tcp_keepalive(handle: puv_tcp_t; enable: integer; delay: UInt)
 function uv_tcp_simultaneous_accepts(handle: puv_tcp_t; enable: integer)
   : integer; cdecl;
 
+{ FPC passes a cdecl "const" record BY VALUE (C ABI), Delphi by reference.
+  libuv wants a pointer, so record parameters below use constref on FPC. }
 type
   uv_tcp_flags = (
     (* Used with uv_tcp_bind, when an IPv6 address is used. *)
     UV_TCP_IPV6ONLY = 1);
 
-function uv_tcp_bind(handle: puv_tcp_t; const addr: TSockAddr_in_any;
+function uv_tcp_bind(handle: puv_tcp_t; {$IFDEF FPC}constref{$ELSE}const{$ENDIF} addr: TSockAddr_in_any;
   flags: UInt): integer; cdecl;
 
 function uv_tcp_getsockname(handle: puv_tcp_t; out name: TSockAddr_in_any;
@@ -961,10 +963,10 @@ function uv_udp_init_ex(loop: puv_loop_t; handle: puv_udp_t; flags: UInt)
 
 function uv_udp_open(handle: puv_udp_t; sock: uv_os_sock_t): integer; cdecl;
 
-function uv_udp_bind(handle: puv_udp_t; const addr: TSockAddr_in_any;
+function uv_udp_bind(handle: puv_udp_t; {$IFDEF FPC}constref{$ELSE}const{$ENDIF} addr: TSockAddr_in_any;
   flags: UInt): integer; cdecl;
 
-function uv_udp_connect(handle: puv_udp_t; const addr: TSockAddr_in_any)
+function uv_udp_connect(handle: puv_udp_t; {$IFDEF FPC}constref{$ELSE}const{$ENDIF} addr: TSockAddr_in_any)
   : integer; cdecl;
 
 function uv_udp_getsockname(handle: puv_udp_t; name: psockaddr;
@@ -1349,7 +1351,7 @@ function uv_fs_get_type(const req: puv_fs_t): uv_fs_type; cdecl;
 function uv_fs_get_path(const req: puv_fs_t): PUTF8Char; cdecl;
 function uv_fs_get_ptr(const req: puv_fs_t): Pointer; cdecl;
 function uv_fs_get_result(const req: puv_fs_t): SSIZE_T; cdecl;
-function uv_fs_get_statbuf(const req: uv_fs_t): puv_stat_t; cdecl;
+function uv_fs_get_statbuf({$IFDEF FPC}constref{$ELSE}const{$ENDIF} req: uv_fs_t): puv_stat_t; cdecl;
 
 function uv_fs_close(loop: puv_loop_t; req: puv_fs_t; &file: uv_file;
   cb: uv_fs_cb): integer; cdecl;
