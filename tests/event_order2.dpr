@@ -1,8 +1,11 @@
 program event_order2;
 {$IFDEF FPC}{$mode delphiunicode}{$modeswitch functionreferences}{$modeswitch anonymousfunctions}{$ENDIF}
 { Expected (same as Node.js 22): t1 n1 p1 t2 p2 p2b -- nextTick and promise jobs are drained after every timer callback. }
-uses {$IFDEF UNIX}cthreads,{$ENDIF} SysUtils, np.core, np.promise, np.value;
+uses {$IFDEF UNIX}cthreads, cwstring,{$ENDIF} SysUtils, np.core, np.promise, np.value;
 procedure log(const s: string); begin write(s, ' '); end;
+procedure main;
+{ test body lives in a procedure: FPC trunk mis-captures variables in
+  closures nested inside anonymous functions at program level }
 begin
   SetTimeout(procedure begin
     log('t1');
@@ -16,4 +19,8 @@ begin
   end, 0);
   LoopHere;
   writeln;
+end;
+
+begin
+  main;
 end.

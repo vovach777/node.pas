@@ -4,8 +4,11 @@ program unhandled_rejection;
     (none)  -> stderr "Unhandled promise rejection: A: ...", loop stops, exit code 1
     chain   -> stderr "Unhandled promise rejection: from chain", exit code 1
     handled -> "C caught", "D caught in setTimeout 0", "timer 50ms still runs", exit code 0 }
-uses {$IFDEF UNIX}cthreads,{$ENDIF} SysUtils, np.common, np.core, np.promise, np.value;
+uses {$IFDEF UNIX}cthreads, cwstring,{$ENDIF} SysUtils, np.common, np.core, np.promise, np.value;
 var mode: string; p3: IPromise;
+procedure main;
+{ test body lives in a procedure: FPC trunk mis-captures variables in
+  closures nested inside anonymous functions at program level }
 begin
   mode := ParamStr(1);
   if mode = 'handled' then begin
@@ -25,4 +28,8 @@ begin
   end;
   LoopHere;
   writeln('after LoopHere, exit code ', ExitCode);
+end;
+
+begin
+  main;
 end.
