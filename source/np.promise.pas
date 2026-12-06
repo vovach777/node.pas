@@ -112,7 +112,7 @@ constructor Tpromise.Create(const fn: TPromiseFunction);
     promise._handled := true;
     promise._AddRef;
     Adeferred._AddRef;
-    SetImmediate(
+    queueMicrotask(
        procedure
        var
          cb : TPromiseResult;

@@ -346,6 +346,7 @@ interface
     embededTasks: INPAsync;
     checkQueue: TProcQueue;
     nextTickQueue: TProcQueue;
+    microtaskQueue: TProcQueue;
     taskCount: integer;
     isTerminated: Boolean;
     loopThread: uv_thread_t;
@@ -357,6 +358,8 @@ interface
     procedure newThread(p: TProc; onJoin: TProc = nil);
     function setImmediate(p: Tproc): IQueueItem;
     function NextTick(p: Tproc): IQueueItem;
+    function queueMicrotask(p: Tproc): IQueueItem;
+    procedure drainTicks;
     procedure afterConstruction; override;
     function uvloop: puv_loop_t;
     destructor Destroy; override;
@@ -502,6 +505,7 @@ interface
   procedure thread_join(tid: uv_thread_t);
 
   function NextTick(p: TProc) : IQueueItem;
+  function queueMicrotask(p: TProc) : IQueueItem;
   function setImmediate(p: Tproc): IQueueItem;
 
   procedure LoopHere;
@@ -750,21 +754,23 @@ begin
   assert( assigned(Fuvloop));
   checkQueue := TProcQueue.Create;
   nextTickQueue := TProcQueue.Create;
+  microtaskQueue := TProcQueue.Create;
   embededTasks := SetAsync(nil);
   embededTasks.unref;
   embededTasks.setOnClose(
      procedure
      begin
        emit(ev_loop_shutdown,self);
-       while nextTickQueue.emit do;
+       drainTicks;
        while checkQueue.emit do
-         while nextTickQueue.emit do;
+         drainTicks;
 
      end);
   check := SetCheck(
     procedure
     begin
       checkQueue.emit;
+      drainTicks;
     end);
     check.unref;
 end;
@@ -774,6 +780,7 @@ destructor TLoop.Destroy;
 begin
   FreeAndNil(checkQueue);
   FreeAndNil(nextTickQueue);
+  FreeAndNil(microtaskQueue);
   dispose(uvloop);
   Fuvloop := nil;
   tv_loop := nil;
@@ -822,6 +829,23 @@ begin
   end;
 end;
 
+function TLoop.queueMicrotask(p: Tproc): IQueueItem;
+begin
+  result := nil;
+  if assigned(microtaskQueue) and (assigned(p)) then
+    result := microtaskQueue.add(p);
+end;
+
+{ Node.js order: all nextTick callbacks first, then all microtasks (promise
+  jobs); repeat while either queue got new items. }
+procedure TLoop.drainTicks;
+begin
+  repeat
+    while nextTickQueue.emit do;
+    while microtaskQueue.emit do;
+  until nextTickQueue.isEmpty and microtaskQueue.isEmpty;
+end;
+
 function TLoop.now: uint64;
 begin
   result := uv_now(uvloop);
@@ -856,7 +880,7 @@ end;
 procedure TLoop.run_nowait();
 begin
   loopThread := uv_thread_self;
-  while nextTickQueue.emit do;
+  drainTicks;
   if checkQueue.isEmpty then
     check.unref
   else
@@ -868,7 +892,7 @@ procedure TLoop.run();
 begin
   try
     repeat
-      while nextTickQueue.emit do;
+      drainTicks;
       if assigned(localRef) then
         localRef.this.Length := 0;
       if not checkQueue.isEmpty then
@@ -1778,6 +1802,8 @@ type
         ud.FCallBack();
       except
       end;
+      if assigned(tv_loop) then
+        tv_loop.drainTicks;
     end;
     if  (uv_is_closing( puv_handle_t(handle) )=0) and (uv_is_active( puv_handle_t( handle ) ) = 0) then
       ref.Clear;
@@ -1850,6 +1876,10 @@ end;
   function NextTick(p: TProc) : IQueueItem;
   begin
     result := loop.NextTick(p);
+  end;
+  function queueMicrotask(p: TProc) : IQueueItem;
+  begin
+    result := loop.queueMicrotask(p);
   end;
   function setImmediate(p: Tproc): IQueueItem;
   begin
