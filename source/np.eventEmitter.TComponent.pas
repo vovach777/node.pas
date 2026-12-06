@@ -1,4 +1,4 @@
-unit np.eventEmitter.Tcomponent;
+unit np.eventEmitter.TComponent;
 interface
   uses sysUtils, classes, Generics.Collections, np.common;
   type

@@ -287,7 +287,7 @@ end;
                                  result := void_0
                                else
                                if TObject(a.VObject) is TSelfValue then
-                                  result := TSelfValue(a.VObject)
+                                  result := TSelfValue(a.VObject) as IValue
                                else
                                  result := TValue<TObject>.Create(a.VObject);
                             end;

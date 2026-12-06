@@ -131,7 +131,7 @@
         <DCCReference Include="source\np.json.pas"/>
         <DCCReference Include="source\np.fs.pas"/>
         <DCCReference Include="source\np.value.pas"/>
-        <DCCReference Include="source\np.eventEmitter.Tcomponent.pas"/>
+        <DCCReference Include="source\np.eventEmitter.TComponent.pas"/>
         <DCCReference Include="source\np.eventEmitter.TAnyObject.pas"/>
         <DCCReference Include="source\np.eventEmitter.TInterfacedObject.pas"/>
         <DCCReference Include="source\np.dirmon.pas"/>

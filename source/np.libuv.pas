@@ -9,9 +9,13 @@ uses np.common, Windows, np.winsock, SysUtils;
 {$ENDIF}
 {$IFDEF LINUX}
 
+{$IFDEF FPC}
+uses np.common, sysUtils, ctypes, unixtype, baseunix, pthreads, sockets;
+{$ELSE}
 uses np.common, sysUtils, Posix.Base, Posix.SysSocket, Posix.ArpaInet,
   Posix.NetinetIn, Posix.NetDB,
   Posix.SysTypes, Posix.Semaphore, Posix.Fcntl, Posix.SysStat, Posix.SysUio;
+{$ENDIF}
 {$ENDIF}
 // {$IF not defined( PUTF8Char ) }
 // type
@@ -337,6 +341,20 @@ type
 {$ENDIF}
 
 type
+{$IF defined(FPC) and defined(LINUX)}
+  { glibc struct addrinfo (FPC has no Posix.NetDB) }
+  PAddrInfo = ^TAddrInfo;
+  TAddrInfo = record
+    ai_flags: cint;
+    ai_family: cint;
+    ai_socktype: cint;
+    ai_protocol: cint;
+    ai_addrlen: TSocklen;
+    ai_addr: psockaddr;
+    ai_canonname: PAnsiChar;
+    ai_next: PAddrInfo;
+  end;
+{$ENDIF}
   _PAddrInfo = PAddrInfo;
 
   uv_mutex_t = record

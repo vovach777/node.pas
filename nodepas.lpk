@@ -57,8 +57,8 @@
         <UnitName Value="np.eventEmitter.TAnyObject"/>
       </Item>
       <Item>
-        <Filename Value="source\np.eventEmitter.Tcomponent.pas"/>
-        <UnitName Value="np.eventEmitter.Tcomponent"/>
+        <Filename Value="source\np.eventEmitter.TComponent.pas"/>
+        <UnitName Value="np.eventEmitter.TComponent"/>
       </Item>
       <Item>
         <Filename Value="source\np.eventEmitter.TInterfacedObject.pas"/>

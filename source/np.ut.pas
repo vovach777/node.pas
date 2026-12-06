@@ -86,6 +86,9 @@ implementation
       {$IFDEF POSIX}
         Posix.SysTime,
       {$ENDIF}
+      {$IF defined(FPC) and defined(UNIX)}
+        BaseUnix, Unix,
+      {$ENDIF}
     Classes, DateUtils, Character;
 
 var
@@ -310,6 +313,17 @@ end;
 function CurrentTimestamp : int64;
 begin
   result := FileTimeToTimestamp( CurrentFileTime );
+end;
+{$ENDIF}
+
+{$IF defined(FPC) and defined(UNIX)}
+
+function CurrentTimestamp : int64;
+var
+  tv: TTimeVal;
+begin
+  fpgettimeofday(@tv, nil);
+  result := int64(tv.tv_sec)*1000+(tv.tv_usec div 1000);
 end;
 {$ENDIF}
 
