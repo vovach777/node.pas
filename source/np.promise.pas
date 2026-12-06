@@ -23,6 +23,11 @@ interface
 
   Promise = record
     class function resolve(const value : IValue) : IPromise; static;
+    { An already-rejected promise. Use it as a VALUE that someone handles:
+      return it from a then_/catch handler to switch the chain to the error
+      branch, or return it to a caller that attaches catch. A standalone
+      Promise.reject nobody subscribes to is not checked for unhandled
+      rejection here (unlike Node, which exits with code 1 for it). }
     class function reject(const value : IValue) : IPromise;  static;
     class function all(const promises: array of const ) : IPromise; static;
     class function race( const promises: array of const ) : IPromise; static;
