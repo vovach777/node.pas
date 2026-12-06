@@ -371,7 +371,7 @@ interface
     procedure terminate;
     procedure newThread(p: TProc; onJoin: TProc = nil);
     function setImmediate(p: Tproc): IQueueItem;
-    function NextTick(p: Tproc): IQueueItem;
+    procedure NextTick(p: Tproc);
     procedure queueMicrotask(p: Tproc);
     procedure drainTicks;
     procedure afterConstruction; override;
@@ -518,7 +518,7 @@ interface
   function thread_create(p : TProc) : uv_thread_t;
   procedure thread_join(tid: uv_thread_t);
 
-  function NextTick(p: TProc) : IQueueItem;
+  procedure NextTick(p: TProc);
   procedure queueMicrotask(p: TProc);
   function setImmediate(p: Tproc): IQueueItem;
 
@@ -903,20 +903,16 @@ begin
            end);
 end;
 
-function TLoop.NextTick(p: Tproc): IQueueItem;
-var
-  item : IQueueItem;
+procedure TLoop.NextTick(p: Tproc);
 begin
-  result := nil;
   if not (assigned(nextTickQueue) and assigned(p)) then
     exit;
-  { the tick queue is not thread-safe: from another thread fall back to the
-    locked setImmediate queue (it also wakes the loop) }
+  { the tick queue is not thread-safe: another thread posting into this loop
+    goes through the locked setImmediate queue (it also wakes the loop) }
   if uv_thread_self <> loopThread then
-    exit(setImmediate(p));
-  item := TQueueItem.Create(p);   { keeps the old API: the result can Cancel }
-  nextTickQueue.add(procedure begin item.Invoke; item := nil; end);
-  result := item;
+    setImmediate(p)
+  else
+    nextTickQueue.add(p);
 end;
 
 procedure TLoop.queueMicrotask(p: Tproc);
@@ -1966,9 +1962,9 @@ begin
 end;
 
 
-  function NextTick(p: TProc) : IQueueItem;
+  procedure NextTick(p: TProc);
   begin
-    result := loop.NextTick(p);
+    loop.NextTick(p);
   end;
   procedure queueMicrotask(p: TProc);
   begin
