@@ -3,4 +3,7 @@ event_order1
 event_order2
 uncaught_exceptions
 cross_thread_post
+unhandled_rejection
+promise_chain_reject
+promise_all_race
 *.o

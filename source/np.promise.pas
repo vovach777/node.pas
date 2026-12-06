@@ -27,7 +27,8 @@ interface
       return it from a then_/catch handler to switch the chain to the error
       branch, or return it to a caller that attaches catch. A standalone
       Promise.reject nobody subscribes to is not checked for unhandled
-      rejection here (unlike Node, which exits with code 1 for it). }
+      rejection here (unlike Node, which exits with code 1 for it);
+      rejections made through Promise.new / ko are checked. }
     class function reject(const value : IValue) : IPromise;  static;
     class function all(const promises: array of const ) : IPromise; static;
     class function race( const promises: array of const ) : IPromise; static;
@@ -106,7 +107,7 @@ constructor Tpromise.Create(const fn: TPromiseFunction);
 //    while promise._value is TPromise do
 //       promise := TPromise(promise._value);
     while promise._state = 3 do
-       promise := TPromise(promise._value);
+       promise := promise._value as TPromise;
   //    if assigned(Promise_onHandle) then
   //      promise_onHandle(promise);
     if promise._state = 0 then
@@ -159,7 +160,7 @@ constructor Tpromise.Create(const fn: TPromiseFunction);
     try
       if newValue is TPromise then
       begin
-        if Tpromise(newValue) = promise then
+        if (newValue as TPromise) = promise then
           raise EPromise.Create('A promise cannot be resolved with itself.');
         promise._state := 3;
         promise._value := newValue;
@@ -355,7 +356,7 @@ begin
              if value is Tpromise then
              begin
                inc(lCount);
-               TPromise(value).then_(
+               (value as TPromise).then_(
                    procedure(value: IValue)
                    begin
                       all_cast[index] := value;
@@ -398,7 +399,7 @@ begin
                    begin
                       if value is TPromise then
                       begin
-                        TPromise(value).then_(resolve,reject);
+                        (value as TPromise).then_(resolve,reject);
                       end
                       else
                         resolve( value );
@@ -429,12 +430,21 @@ begin
 end;
 
 initialization
+  { Default, like Node >= 15: report and stop. Prints the reason to stderr,
+    sets the process exit code to 1 and terminates the calling thread's loop
+    (LoopHere returns). Assign your own _unhandledRejectionFn to change it. }
   _unhandledRejectionFn := procedure(Aerror:IValue)
+                           var
+                             msg : string;
                            begin
-//                              if assigned(application) then
-//                                application.log_warn(Format(
-//                                 'Possible Unhandled Promise Rejection: %s',
-//                                 [(AError as TObject).ToString] ));
+                              if assigned(Aerror) then
+                                msg := Aerror.ToString
+                              else
+                                msg := 'undefined';
+                              WriteLn(ErrOutput, 'Unhandled promise rejection: ', msg);
+                              Flush(ErrOutput);
+                              ExitCode := 1;
+                              loop.terminate;
                            end;
 
 end.
