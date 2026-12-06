@@ -129,7 +129,7 @@ var
   id : integer;
 begin
   assert(assigned(eh));
-  qi := TEventHandler(eh);
+  qi := eh as TEventHandler;   { hard cast of an interface is wrong on FPC }
   assert(assigned(qi));
   assert(assigned(qi.proc));
   assert(assigned(qi.link));
@@ -204,6 +204,7 @@ begin
   try
   assert(EventId <> 0);
   tmp := head;
+  last := tail;   { bound the walk: listeners added during emit run from the next emit (as in Node) }
   while assigned(tmp) do
   begin
     if tmp.id = eventId then
