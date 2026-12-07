@@ -18,7 +18,7 @@ ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1  $2"; fail=$((fail + 1)); }
 
 # 1. self-checking tests (np.testing): exit code 0 = pass
-for t in test_timers test_promise test_events test_value test_fs test_tcp test_callbacks test_server_shutdown test_thread; do
+for t in test_timers test_promise test_events test_value test_fs test_tcp test_callbacks test_server_shutdown test_thread test_terminate_thread; do
   if ! build $t; then bad $t "(build, see tests/units/$t.build.log)"; continue; fi
   out=$(timeout 30 ./$t 2>&1); rc=$?
   if [ $rc -eq 0 ]; then ok "$t  ${out##*: }"; else bad $t; echo "$out" | sed 's/^/      /'; fi

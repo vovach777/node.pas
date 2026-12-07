@@ -363,6 +363,7 @@ interface
     nextTickQueue: TLoopQueue;
     microtaskQueue: TLoopQueue;
     taskCount: integer;
+    threadCount: integer;   { newThread threads not joined yet (also counted in taskCount) }
     isTerminated: Boolean;
     loopThread: uv_thread_t;
     procedure ref(const value: IValue);
@@ -893,6 +894,7 @@ begin
       res, err: IValue;
     begin
       L.addTask;   { keeps the loop alive while the thread runs }
+      inc(L.threadCount);   { run waits for it even after terminate }
       try
         thd := thread_create(
           procedure
@@ -908,6 +910,7 @@ begin
               procedure
               begin
                 thread_join(thd);
+                dec(L.threadCount);
                 L.removeTask;
                 if assigned(err) then
                   ko(err)
@@ -916,6 +919,7 @@ begin
               end);
           end);
       except
+        dec(L.threadCount);
         L.removeTask;
         raise;     { Promise.new turns it into a rejection }
       end;
@@ -973,6 +977,19 @@ begin
     embededTasks.unref;
 end;
 
+{ terminate with threads still running: close every handle except the two
+  the threads need to post their join (check runs the setImmediate queue,
+  embededTasks wakes the loop) }
+procedure __cbWalkKeepQueue(handle: puv_handle_t; arg: PInteger); cdecl;
+var
+  L: TLoop;
+begin
+  L := TLoop(arg);
+  if (handle <> L.check._uv_handle) and (handle <> L.embededTasks._uv_handle)
+     and (uv_is_closing(handle) = 0) then
+    uv_close(handle, uv_get_close_cb(handle));
+end;
+
 procedure __cbWalk(handle: puv_handle_t; arg: pinteger); cdecl;
 //var
 // ht : uv_handle_type;
@@ -1016,6 +1033,28 @@ begin
       if isTerminated then
         break;
     until (uv_loop_alive(uvloop) = 0) and (checkQueue.isEmpty);
+    if threadCount > 0 then
+    begin
+      { terminated while newThread threads still run: they hold a pointer to
+        this TLoop and post their join through setImmediate - freeing it now
+        would be a use-after-free. Close the rest, wait for the joins. }
+      uv_walk(uvloop, @__cbWalkKeepQueue, PInteger(self));  { arg is declared PInteger }
+      while threadCount > 0 do
+      begin
+        drainTicks;
+        if not checkQueue.isEmpty then
+        begin
+          check.ref;
+          uv_run(uvloop, UV_RUN_NOWAIT);
+        end
+        else
+        begin
+          check.unref;
+          uv_run(uvloop, UV_RUN_ONCE);   { embededTasks is ref'd: wakes on the post }
+        end;
+      end;
+      drainTicks;
+    end;
     uv_walk(uvloop, @__cbWalk, nil);
     uv_run(uvloop, UV_RUN_DEFAULT);
     np_ok( uv_loop_close(uvloop) );

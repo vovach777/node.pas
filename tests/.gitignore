@@ -10,6 +10,7 @@ test_tcp
 test_callbacks
 test_server_shutdown
 test_thread
+test_terminate_thread
 event_order1
 event_order2
 uncaught_exceptions
