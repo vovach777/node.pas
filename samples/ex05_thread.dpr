@@ -7,6 +7,8 @@
 uses
   SysUtils,
   np.libuv,
+  np.value,
+  np.promise,
   np.core;
 
   var
@@ -17,7 +19,7 @@ uses
      stdout.PrintLn('HLT: start!');
 
     loop.newThread(
-      procedure
+      function : IValue
       var
         i : integer;
       begin
@@ -31,7 +33,8 @@ uses
            );
            sleep(100);
          end;
-      end, procedure
+      end).then_(
+      procedure (value: IValue)
       begin
          stdout.PrintLn('HLT: thread done!');
       end);

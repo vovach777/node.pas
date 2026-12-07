@@ -3,7 +3,7 @@ unit np.core;
 
 interface
   uses np.common, np.winsock, sysutils,Classes, np.libuv, generics.collections, np.buffer,
-      np.eventEmitter, np.value;
+      np.eventEmitter, np.value, np.promise;
   type
 
     PBufferRef = np.buffer.PBufferRef;
@@ -370,7 +370,11 @@ interface
     procedure removeTask;
     function now: uint64;
     procedure terminate;
-    procedure newThread(p: TProc; onJoin: TProc = nil);
+    { Runs p in a new OS thread; the promise settles on this loop's thread
+      after the thread is joined: resolved with p's result, or rejected with
+      the exception (TExceptionValue). The loop stays alive until then.
+      Call it from the loop thread. }
+    function newThread(const p: TFunc<IValue>): IPromise;
     function setImmediate(p: Tproc): IQueueItem;
     procedure NextTick(p: Tproc);
     procedure queueMicrotask(p: Tproc);
@@ -874,36 +878,48 @@ begin
 end;
 
 
-procedure TLoop.newThread(p: TProc; onJoin: TProc);
+function TLoop.newThread(const p: TFunc<IValue>): IPromise;
 var
-  thd : uv_thread_t;
-  async: INPAsync;
+  L: TLoop;
 begin
-   if not assigned(p) then
-     exit;
-   async := SetAsync(
-     procedure
-     begin
-       if assigned(onJoin) then
-       begin
-          thread_join( thd );
-          onJoin();
-          onJoin := nil;
-          async.Clear;
-          async := nil;
-       end;
-     end
-       );
-   thd := thread_create(
-           procedure
-           begin
-              try
-                p();
-              except
-              end;
-              p := nil;
-              async.send;
-           end);
+  if not assigned(p) then
+    exit( Promise.resolve(nil) );
+  assert( uv_thread_self = loopThread, 'newThread: call it from the loop thread' );
+  L := self;   { not 'loop': it is a threadvar, the worker would get its own }
+  result := Promise.new(
+    procedure(ok, ko: TProc<IValue>)
+    var
+      thd: uv_thread_t;
+      res, err: IValue;
+    begin
+      L.addTask;   { keeps the loop alive while the thread runs }
+      try
+        thd := thread_create(
+          procedure
+          begin
+            try
+              res := p();
+            except
+              err := TExceptionValue.Create;  { takes ownership of the exception }
+            end;
+            { thread-safe; runs on the loop thread, after newThread has
+              returned, so thd is already assigned }
+            L.setImmediate(
+              procedure
+              begin
+                thread_join(thd);
+                L.removeTask;
+                if assigned(err) then
+                  ko(err)
+                else
+                  ok(res);
+              end);
+          end);
+      except
+        L.removeTask;
+        raise;     { Promise.new turns it into a rejection }
+      end;
+    end);
 end;
 
 procedure TLoop.NextTick(p: Tproc);

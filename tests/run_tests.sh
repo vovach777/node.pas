@@ -18,7 +18,7 @@ ok()  { echo "PASS  $1"; }
 bad() { echo "FAIL  $1  $2"; fail=$((fail + 1)); }
 
 # 1. self-checking tests (np.testing): exit code 0 = pass
-for t in test_timers test_promise test_events test_value test_fs test_tcp test_callbacks test_server_shutdown; do
+for t in test_timers test_promise test_events test_value test_fs test_tcp test_callbacks test_server_shutdown test_thread; do
   if ! build $t; then bad $t "(build, see tests/units/$t.build.log)"; continue; fi
   out=$(timeout 30 ./$t 2>&1); rc=$?
   if [ $rc -eq 0 ]; then ok "$t  ${out##*: }"; else bad $t; echo "$out" | sed 's/^/      /'; fi
@@ -42,7 +42,7 @@ case "$o" in
 esac
 check_out event_order2 't1 n1 p1 t2 p2 p2b |'
 check_out uncaught_exceptions 'Uncaught exception: Exception: boom in nextTick|loop keeps going|Uncaught exception: Exception: boom in microtask|then-exception -> rejected promise, caught|Uncaught exception: Exception: boom in setImmediate|done|'
-check_out cross_thread_post 'worker joined|main.NextTick from worker -> ran on loop|main.queueMicrotask from worker -> ran on loop|main.setImmediate from worker -> ran on loop|loop exited|'
+check_out cross_thread_post 'main.NextTick from worker -> ran on loop|main.queueMicrotask from worker -> ran on loop|main.setImmediate from worker -> ran on loop|worker joined|loop exited|'
 check_out promise_chain_reject 'start|h1|h1 returned|caught x|end|'
 check_out promise_all_race 'race: fast|all rejected: boom|all: ["a","b",42]|'
 check_out unhandled_rejection 'Unhandled promise rejection: A: new+ko, no handler|after LoopHere, exit code 1|'
