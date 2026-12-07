@@ -3,7 +3,7 @@ unit np.core;
 
 interface
   uses np.common, np.winsock, sysutils,Classes, np.libuv, generics.collections, np.buffer,
-      np.eventEmitter, np.value, np.promise;
+      np.eventEmitter, np.value, np.promise, SyncObjs;
   type
 
     PBufferRef = np.buffer.PBufferRef;
@@ -364,6 +364,7 @@ interface
     microtaskQueue: TLoopQueue;
     taskCount: integer;
     threadCount: integer;   { newThread threads not joined yet (also counted in taskCount) }
+    terminateEvent: TEvent; { manual reset, set by terminate; shared by all worker threads }
     isTerminated: Boolean;
     loopThread: uv_thread_t;
     procedure ref(const value: IValue);
@@ -376,6 +377,10 @@ interface
       the exception (TExceptionValue). The loop stays alive until then.
       Call it from the loop thread. }
     function newThread(const p: TFunc<IValue>): IPromise;
+    { For worker threads: true once terminate was called, waiting up to ms
+      for it (a sleep that wakes on terminate). Thread-safe. Call it on the
+      TLoop captured in the loop thread - 'loop' is per-thread. }
+    function waitTerminate(ms: Cardinal = 0): Boolean;
     function setImmediate(p: Tproc): IQueueItem;
     procedure NextTick(p: Tproc);
     procedure queueMicrotask(p: Tproc);
@@ -840,6 +845,7 @@ begin
   inherited;
   tv_loop := self;
   loopThread := uv_thread_self;
+  terminateEvent := TEvent.Create(nil, true, false, '');
   New(Fuvloop);
   np_ok( uv_loop_init(Fuvloop) );
   assert( assigned(Fuvloop));
@@ -872,6 +878,7 @@ begin
   FreeAndNil(checkQueue);
   FreeAndNil(nextTickQueue);
   FreeAndNil(microtaskQueue);
+  FreeAndNil(terminateEvent);
   dispose(uvloop);
   Fuvloop := nil;
   tv_loop := nil;
@@ -1091,9 +1098,15 @@ begin
   if not isTerminated then
   begin
     isTerminated := true;
+    terminateEvent.SetEvent;   { wakes worker threads in waitTerminate }
     emit(ev_Loop_beforeTerminate);
     uv_stop(uvloop); //break run_default loop to check isTerminated
   end;
+end;
+
+function TLoop.waitTerminate(ms: Cardinal): Boolean;
+begin
+  result := terminateEvent.WaitFor(ms) = wrSignaled;
 end;
 
 function TLoop.uvloop: puv_loop_t;
